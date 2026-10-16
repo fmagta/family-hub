@@ -11,6 +11,8 @@ permissions:
   security-events: write
 jobs:
   analyze:
+    # Code scanning is free for public repos. This turns on by itself when the repo is made public.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
