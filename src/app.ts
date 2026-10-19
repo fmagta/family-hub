@@ -96,17 +96,26 @@ function overLimit(p: Platform, key: string): boolean {
 
 // ---------- pipeline ----------
 
-const HELP = [
-  'Just write naturally. Examples:',
-  '• dentist tue 3pm for Sami',
-  '• 84.20 costco   /   salary 5200',
-  '• need milk, eggs   /   got milk',
-  '• todo renew passport by friday   /   done passport',
-  '• today   /   this week   /   what do we need   /   how much did we spend this month',
-  '• Send a receipt photo to log an expense.',
-  '',
-  'Commands: /undo /leaks /members /invite /email you@x.com /share them@gmail.com /cat costco = Groceries /private on|off /here /about',
+// Members see a short help. The admin commands are listed only for admins.
+const MEMBER_HELP = [
+  'Text me like you would text family. Try:',
+  '• need milk, eggs',
+  '• dentist tue 3pm',
+  '• 40 gas',
+  'Ask "today" or "what do we need". Send a receipt photo to log it. /undo takes back your last change.',
 ].join('\n');
+
+const ADMIN_HELP = [
+  MEMBER_HELP,
+  '',
+  'More: salary 5200 · got milk · todo renew passport by friday · done passport · how much did we spend this month',
+  'Admin: /invite /members /remove name /email you@x.com /share them@gmail.com /cat costco = Groceries /private on|off /here /leaks /about',
+].join('\n');
+
+const helpFor = (m: Member | Pick<Member, 'role'>) => (m.role === 'admin' ? ADMIN_HELP : MEMBER_HELP);
+
+const SORRY = 'Sorry, something went wrong and I may not have saved that. Check the list before resending.';
+const TYPE_IT = 'I can only read text and photos for now. Please type it.';
 
 function replyChatFor(p: Platform, m: Inbound, member: Member | undefined): string {
   if (m.channel === 'telegram') return m.replyChat;
@@ -137,19 +146,57 @@ export function handleInbound(p: Platform, m: Inbound, hooks: Hooks): Reply[] {
     let name = base;
     for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} ${i}`;
     p.store.table('Members').insert({ name, telegram_id: m.senderKey, email: '', role, joined_at: p.now().toISOString() });
-    return [{ chat, text: `Welcome, ${name}! You're in as ${role}.\n\n${HELP}` }];
+    return [{ chat, text: `Welcome, ${name}!\n\n${helpFor({ role })}` }];
   }
   if (overLimit(p, m.senderKey)) return [];
 
+  // From here on the sender is a member, so failures get a visible reply instead of silence.
+  let msgId = '';
+  const state: RunState = { refs: [], handledBy: '' };
+  try {
+    msgId = p.store.table('Messages').insert({
+      at: p.now().toISOString(), channel: m.channel, sender: member.name, member_id: member.id, text: truncate(text, 2000), handled_by: '', records: '', status: 'received',
+    }).id;
+    return processMessage(p, m, member, members, chat, text, msgId, state, hooks);
+  } catch (e) {
+    p.log(`message ${m.channel}:${m.externalId} from ${member.id} failed: ${(e as Error).stack ?? e}`);
+    if (msgId) {
+      // Separate try: the Sheet write that failed may fail again, and the reply must still go out.
+      try {
+        p.store.table('Messages').update(msgId, {
+          handled_by: state.handledBy || 'error', status: 'error', records: state.refs.length ? JSON.stringify(state.refs) : '',
+        });
+      } catch (e2) {
+        p.log(`could not record the failure for ${msgId}: ${(e2 as Error).message}`);
+      }
+    }
+    return [{ chat, text: SORRY, undoId: msgId && state.refs.length ? msgId : undefined }];
+  }
+}
+
+/** What has happened so far while handling one message, so the crash path can save it. */
+interface RunState {
+  refs: RecordRef[];
+  handledBy: string;
+}
+
+function processMessage(
+  p: Platform, m: Inbound, member: Member, members: Member[], chat: string, text: string, msgId: string, state: RunState, hooks: Hooks,
+): Reply[] {
   const s = loadSettings(p);
-  const msgRow = p.store.table('Messages').insert({
-    at: p.now().toISOString(), channel: m.channel, sender: member.name, member_id: member.id, text: truncate(text, 2000), handled_by: '', records: '', status: 'received',
-  });
+  const msgRow = { id: msgId };
+
+  // Voice notes, stickers, files and the like. Logged, because an attempt is still a sign she wanted to use it.
+  if (m.unsupported && !text.trim() && !m.attachments.length) {
+    p.store.table('Messages').update(msgId, { handled_by: `unsupported:${m.unsupported}`, status: 'reply' });
+    return [{ chat, text: TYPE_IT }];
+  }
 
   let body = text.trim();
   // Commands only come from Telegram. Email text is always treated as content, never as an instruction.
   const cmd = m.channel === 'telegram' ? parseCommand(body) : null;
   if (cmd && 'cmd' in cmd) {
+    state.handledBy = `command:${cmd.cmd}`;
     const out = runCommand(p, s, cmd, member, members, m, hooks);
     p.store.table('Messages').update(msgRow.id, { handled_by: `command:${cmd.cmd}`, status: 'ok' });
     return out.map((t) => ({ chat, text: t }));
@@ -199,17 +246,14 @@ export function handleInbound(p: Platform, m: Inbound, hooks: Hooks): Reply[] {
     } else {
       replyText = image
         ? 'I saved the photo but could not read it. Reply with the amount and store, e.g. "84.20 costco".'
-        : `I didn't understand that.\n\n${HELP}`;
+        : `I didn't understand that.\n\n${helpFor(member)}`;
     }
   }
 
+  state.handledBy = handledBy.via === 'rules' ? 'rules' : `${handledBy.via}/${handledBy.model ?? ''}`;
   const lines: string[] = [];
-  const refs: RecordRef[] = [];
-  for (const a of actions) {
-    const r = applyAction(a, { p, s, member, members, msgId: msgRow.id });
-    lines.push(...r.lines);
-    refs.push(...r.refs);
-  }
+  const refs = state.refs;
+  for (const a of actions) lines.push(...applyAction(a, { p, s, member, members, msgId: msgRow.id, refs }));
   if (image && refs.length) {
     const tx = refs.find((r) => r.table === 'Transactions');
     const link = p.store.table('Messages').all().find((r) => r.id === msgRow.id)?.text.match(/\[receipt: (\S+)\]/)?.[1];
@@ -217,7 +261,7 @@ export function handleInbound(p: Platform, m: Inbound, hooks: Hooks): Reply[] {
   }
 
   p.store.table('Messages').update(msgRow.id, {
-    handled_by: handledBy.via === 'rules' ? 'rules' : `${handledBy.via}/${handledBy.model ?? ''}`,
+    handled_by: state.handledBy,
     records: refs.length ? JSON.stringify(refs) : '',
     status: refs.length ? 'ok' : actions.length ? 'nothing' : 'reply',
   });
@@ -243,9 +287,10 @@ export function undoMessage(p: Platform, msgId: string, by: Member): string {
   if (!row || !row.records) return 'Nothing to undo.';
   if (row.status === 'undone') return 'Already undone.';
   const refs = JSON.parse(row.records) as RecordRef[];
-  const n = undoRefs(refs, p, s);
+  const { count: n, calendarFailed } = undoRefs(refs, p, s);
   t.update(msgId, { status: 'undone' });
-  return `↩️ Undone (${n} change${n === 1 ? '' : 's'}) by ${by.name}.`;
+  const note = calendarFailed ? ' The Google Calendar event could not be changed, so check your calendar.' : '';
+  return `↩️ Undone (${n} change${n === 1 ? '' : 's'}) by ${by.name}.${note}`;
 }
 
 export function handleUndoButton(p: Platform, senderKey: string, msgId: string): string | null {
@@ -262,7 +307,7 @@ function runCommand(p: Platform, s: Settings, c: ParsedCommand, member: Member, 
   switch (c.cmd) {
     case 'start':
     case 'help':
-      return [HELP];
+      return [helpFor(member)];
     case 'about':
       return [`Family Hub ${hooks.version}\nYour data lives in your own Google Sheet. Messages the rules can't read go to the AI providers listed in /leaks.`];
     case 'members':
@@ -283,7 +328,7 @@ function runCommand(p: Platform, s: Settings, c: ParsedCommand, member: Member, 
     }
     case 'undo': {
       const last = p.store.table('Messages').all()
-        .filter((r) => r.member_id === member.id && r.records && r.status === 'ok')
+        .filter((r) => r.member_id === member.id && r.records && (r.status === 'ok' || r.status === 'error'))
         .pop();
       return [last ? undoMessage(p, last.id, member) : 'Nothing to undo.'];
     }

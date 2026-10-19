@@ -22,6 +22,8 @@ export interface Inbound {
   externalId: string;
   text: string;
   attachments: Attachment[];
+  /** Set for message kinds the bot can't read yet (voice, sticker, file...). The value is the kind. */
+  unsupported?: string;
 }
 
 export interface Member {

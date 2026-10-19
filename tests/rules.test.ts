@@ -113,7 +113,7 @@ describe('queries', () => {
 });
 
 describe('falls through to AI', () => {
-  it.each(['can you move the dentist to thursday', 'hello', 'Sara has a fever, cancel swim'])('%s', (t) => {
+  it.each(['can you move the dentist to thursday', 'move the dentist to wednesday 4pm', 'reschedule soccer to sat 10am', 'cancel swim tomorrow', 'hello', 'Sara has a fever, cancel swim'])('%s', (t) => {
     expect(p(t).confidence).toBeLessThan(0.75);
   });
 });

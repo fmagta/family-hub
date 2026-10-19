@@ -62,6 +62,18 @@ describe('tick', () => {
   });
 });
 
+describe('lost messages', () => {
+  it('tells the sender to resend a message the 6-minute limit cut off, once', () => {
+    // Clock starts at 06:00 PDT = 13:00Z. The row is 5 minutes old, so it may still be in progress.
+    p.store.table('Messages').insert({ at: '2026-10-15T12:55:00.000Z', channel: 'telegram', sender: 'Sam', member_id: p.rows('Members')[1].id, text: 'dentist thu 4pm', handled_by: '', records: '', status: 'received' });
+    expect(tick(p)).toEqual([]);
+    p.clock = new Date('2026-10-15T13:10:00.000Z');
+    expect(tick(p)).toEqual([{ chat: '222', text: 'I may have missed your message "dentist thu 4pm". Please send it again.' }]);
+    expect(p.rows('Messages')[0].status).toBe('lost');
+    expect(tick(p)).toEqual([]);
+  });
+});
+
 describe('monthly digest', () => {
   it('reports the previous month', () => {
     p.clock = new Date('2026-09-20T12:00:00-07:00');
