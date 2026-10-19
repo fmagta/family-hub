@@ -18,7 +18,7 @@ npm run check     # typecheck + tests + build
 
 Core logic never calls Apps Script directly. It goes through `src/platform.ts`, which `tests/fakes.ts` implements in memory, so almost everything can be tested in Node. Only `src/gas/` touches `SpreadsheetApp`, `UrlFetchApp` and friends.
 
-To try a change for real, make your own copy of the template Sheet, put its script ID in `.clasp.json`, and run `npm run push`.
+To try a change for real, set up a staging target as described in [deploy/README.md](deploy/README.md), run `npm run push:staging`, then work through [docs/SMOKE.md](docs/SMOKE.md).
 
 ## Good first contributions
 

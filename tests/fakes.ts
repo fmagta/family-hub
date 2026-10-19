@@ -10,11 +10,16 @@ import type { Hooks } from '../src/app';
 export class MemTable implements Table {
   rows: Row[] = [];
   private n = 0;
+  /** Test hook: throw on inserts once this many more have succeeded. */
+  failAfter: number | null = null;
+  /** Test hook: throw on every update. */
+  failUpdates = false;
   constructor(readonly name: string) {}
   all() {
     return this.rows.map((r) => ({ ...r }));
   }
   insert(row: Row) {
+    if (this.failAfter !== null && this.failAfter-- <= 0) throw new Error(`${this.name} insert failed (test)`);
     const cols = TABLES[this.name as keyof typeof TABLES];
     const full: Row = { ...Object.fromEntries(cols.map((c) => [c, ''])), ...row };
     if (!full.id) full.id = `${this.name[0].toLowerCase()}${++this.n}`;
@@ -23,6 +28,7 @@ export class MemTable implements Table {
     return { ...full };
   }
   update(id: string, patch: Row) {
+    if (this.failUpdates) throw new Error(`${this.name} update failed (test)`);
     const r = this.rows.find((x) => x.id === id);
     if (r) for (const [k, v] of Object.entries(patch)) if (k !== 'id') r[k] = safeCell(v);
   }
@@ -77,14 +83,24 @@ export class FakePlatform implements Platform {
 
   store = { table: (name: string) => this.tables.get(name)! };
 
+  /** Test hook: every Calendar call throws. */
+  calendarDown = false;
+
   calendar: Calendar = {
     create: (ev) => {
+      if (this.calendarDown) throw new Error('calendar 403 (test)');
       const id = `cal${this.events.size + 1}`;
       this.events.set(id, ev);
       return id;
     },
-    update: (id, ev) => void this.events.set(id, ev),
-    remove: (id) => void this.events.delete(id),
+    update: (id, ev) => {
+      if (this.calendarDown) throw new Error('calendar 403 (test)');
+      this.events.set(id, ev);
+    },
+    remove: (id) => {
+      if (this.calendarDown) throw new Error('calendar 403 (test)');
+      this.events.delete(id);
+    },
   };
 
   files = {

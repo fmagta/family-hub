@@ -5,7 +5,7 @@ import type { Reply } from './app';
 import { leaksSummaryLine, loadMembers, purgeExpiredInvites } from './app';
 import { addDays, formatTime, isDateOnly, localParts, parseIso, startOfLocalDay, toDateLocal } from './time';
 import { openTodos, spendBetween, todayText, weekText } from './queries';
-import { bullets, money } from './format';
+import { bullets, money, truncate } from './format';
 
 /** Everyone who should get family-wide notices: the group chat if set, otherwise each member. */
 function audience(p: Platform): string[] {
@@ -101,6 +101,29 @@ export function monthlyDigest(p: Platform, s: Settings): Reply[] {
   ].filter(Boolean).join('\n\n'));
 }
 
+const STALE_MS = 10 * 60_000;
+
+/**
+ * Apps Script kills a run after 6 minutes, and no try/catch sees that. A message whose row is still
+ * 'received' 10 minutes later was cut off, so tell its sender to resend it.
+ */
+export function staleMessages(p: Platform): Reply[] {
+  const now = p.now().getTime();
+  const t = p.store.table('Messages');
+  const members = loadMembers(p);
+  const out: Reply[] = [];
+  for (const r of t.all()) {
+    if (r.status !== 'received') continue;
+    const age = now - Date.parse(r.at);
+    if (!(age > STALE_MS)) continue;
+    t.update(r.id, { status: 'lost' });
+    if (age > 24 * 3600_000) continue; // too old to be worth a message
+    const m = members.find((x) => x.id === r.member_id);
+    if (m?.telegram_id) out.push({ chat: m.telegram_id, text: `I may have missed your message "${truncate(r.text, 60)}". Please send it again.` });
+  }
+  return out;
+}
+
 /** Runs any digest that is due now. Each runs at most once per local day, tracked in Script Properties. */
 export function scheduledDigests(p: Platform, s: Settings): Reply[] {
   const tz = s.timezone;
@@ -123,6 +146,6 @@ export function scheduledDigests(p: Platform, s: Settings): Reply[] {
 export function tick(p: Platform): Reply[] {
   const s = loadSettings(p);
   purgeExpiredInvites(p);
-  return [...eventReminders(p, s), ...todoNudges(p, s), ...scheduledDigests(p, s)];
+  return [...staleMessages(p), ...eventReminders(p, s), ...todoNudges(p, s), ...scheduledDigests(p, s)];
 }
 

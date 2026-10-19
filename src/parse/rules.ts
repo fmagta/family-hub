@@ -151,6 +151,9 @@ export function parseRules(input: string, ctx: RulesContext): ParseResult {
     return one({ tool: 'query', what: 'spending', range, category: cat }, 0.9);
   }
 
+  // Changes to existing things ("move the dentist to wed 4pm") must not become new events.
+  if (/^(?:(?:can|could) (?:we|you) |please )?(?:move|reschedule|change|push|postpone|delay|cancel|bring forward|shift)\b/i.test(text)) return NONE;
+
   // Todos: "todo ...", "remind me to ...", "remind Sara to ..."
   const todo = /^(?:todo|to do|task|reminder)[:\s]+(.+)$/i.exec(text) ?? /^remind (\w+) to (.+)$/i.exec(text);
   if (todo) {

@@ -98,7 +98,10 @@ export function parseUpdate(raw: unknown, client: Pick<TelegramClient, 'fileBase
       },
     });
   }
-  if (!text && !attachments.length) return { kind: 'ignore' };
+  // Message kinds the bot can't read yet. A caption wins: a captioned file is handled as text.
+  // Service messages (someone joined, a pinned message...) match none of these and stay ignored.
+  const unsupported = !text && !attachments.length ? unsupportedKind(m) : undefined;
+  if (!text && !attachments.length && !unsupported) return { kind: 'ignore' };
   const name = [m.from.first_name, m.from.last_name].filter(Boolean).join(' ');
   return {
     kind: 'message',
@@ -111,6 +114,14 @@ export function parseUpdate(raw: unknown, client: Pick<TelegramClient, 'fileBase
       externalId: String(u.update_id),
       text,
       attachments,
+      ...(unsupported ? { unsupported } : {}),
     },
   };
+}
+
+// Order matters: an animation also carries a `document`, and a venue also carries a `location`.
+const UNSUPPORTED_KINDS = ['voice', 'video_note', 'video', 'audio', 'sticker', 'animation', 'venue', 'location', 'contact', 'poll', 'dice', 'document'];
+
+function unsupportedKind(m: Record<string, unknown>): string | undefined {
+  return UNSUPPORTED_KINDS.find((k) => m[k] !== undefined && m[k] !== null);
 }

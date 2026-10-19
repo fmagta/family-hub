@@ -222,6 +222,85 @@ describe('review fixes', () => {
   });
 });
 
+describe('dogfood hardening', () => {
+  it('a crash replies to the member, saves partial records, and stays undoable', () => {
+    p.tables.get('Groceries')!.failAfter = 1; // the second grocery insert throws
+    const [r] = say('need milk, eggs');
+    expect(r.text).toContain('Sorry, something went wrong');
+    expect(r.undoId).toBeTruthy();
+    const row = p.rows('Messages')[0];
+    expect(row).toMatchObject({ status: 'error', handled_by: 'rules' });
+    expect(JSON.parse(row.records)).toHaveLength(1);
+    p.tables.get('Groceries')!.failAfter = null;
+    expect(say('/undo')[0].text).toContain('Undone (1 change)');
+    expect(p.rows('Groceries')[0].deleted).toBe('yes');
+  });
+
+  it('still replies when recording the failure also fails', () => {
+    p.tables.get('Groceries')!.failAfter = 0;
+    p.tables.get('Messages')!.failUpdates = true;
+    expect(say('need milk')[0].text).toContain('Sorry, something went wrong');
+  });
+
+  it('marks a crashed command so it is not counted as a message', () => {
+    p.tables.get('Merchants')!.failAfter = 0;
+    say('/cat tuxedo cafe = Dining');
+    expect(p.rows('Messages')[0]).toMatchObject({ handled_by: 'command:cat', status: 'error' });
+  });
+
+  it('removes the calendar event when the Sheet insert fails after it', () => {
+    p.tables.get('Events')!.failAfter = 0;
+    say('dentist tue 3pm');
+    expect(p.events.size).toBe(0);
+  });
+
+  it('strangers never get the crash reply', () => {
+    p.tables.get('Messages')!.failAfter = 0;
+    expect(say('need milk', '999')).toEqual([]);
+  });
+
+  it('says so when the calendar write fails', () => {
+    p.calendarDown = true;
+    const [r] = say('dentist tue 3pm');
+    expect(r.text).toContain("saved, but couldn't update Google Calendar");
+    expect(p.rows('Events')[0].calendar_id).toBe('');
+    expect(say('school picture day Nov 2')[0].text).toContain('all-day events get no reminder');
+  });
+
+  it('an update creates the calendar event the first write missed', () => {
+    p.calendarDown = true;
+    say('dentist tue 3pm');
+    p.calendarDown = false;
+    p.props.set(SECRET.geminiKey, 'k');
+    p.responder = () => geminiCalls({ name: 'update_event', args: { match: 'dentist', start: '2026-10-21T16:00:00-07:00' } });
+    say('can we move the dentist to wednesday 4pm');
+    expect(p.rows('Events')[0].calendar_id).toBe('cal1');
+    expect(p.events.get('cal1')?.start.toISOString()).toBe('2026-10-21T23:00:00.000Z');
+  });
+
+  it('undo says when the calendar event could not be removed', () => {
+    const [r] = say('dentist tue 3pm');
+    p.calendarDown = true;
+    expect(handleUndoButton(p, '111', r.undoId!)).toContain('could not be changed');
+  });
+
+  it('asks members to type unsupported messages and logs the attempt', () => {
+    const [r] = say('', '222', { unsupported: 'voice' });
+    expect(r.text).toBe('I can only read text and photos for now. Please type it.');
+    expect(p.rows('Messages')[0]).toMatchObject({ handled_by: 'unsupported:voice', member_id: p.rows('Members')[1].id });
+  });
+
+  it('stays silent to strangers sending unsupported messages', () => {
+    expect(say('', '999', { unsupported: 'sticker' })).toEqual([]);
+    expect(p.rows('Messages')).toHaveLength(0);
+  });
+
+  it('members get the short help, admins get the commands', () => {
+    expect(say('/help', '222')[0].text).not.toContain('/invite');
+    expect(say('/help', '111')[0].text).toContain('/invite');
+  });
+});
+
 describe('security', () => {
   it('drops messages from strangers silently', () => {
     expect(say('84.20 costco', '999')).toEqual([]);
@@ -232,7 +311,10 @@ describe('security', () => {
   it('joins with a valid invite, once', () => {
     const code = createInvite(p, 'member');
     // Telegram gave the same first name as an existing member, so the name is made unique.
-    expect(say(`/start ${code}`, '333')[0].text).toContain("Welcome, Alex 2! You're in as member.");
+    const [w] = say(`/start ${code}`, '333');
+    expect(w.text).toContain('Welcome, Alex 2!');
+    expect(w.text).toContain('need milk, eggs');
+    expect(w.text).not.toContain('/invite'); // admin commands stay out of a member's welcome
     expect(say(`/start ${code}`, '444')).toEqual([]);
     expect(p.rows('Members').filter((m) => m.telegram_id === '444')).toHaveLength(0);
   });
