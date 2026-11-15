@@ -1,7 +1,7 @@
 node_modules/
 dist/
 .clasp.json
-deploy/*/.clasp.json
+.clasp.*.json
 .clasprc.json
 *.local.*
 .env*

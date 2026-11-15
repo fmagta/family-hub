@@ -75,7 +75,7 @@ npm test          # unit tests, no network
 npm run build     # dist/Code.js + dist/appsscript.json
 ```
 
-`dist/Code.js` is the whole app in one file, so a copied Sheet carries everything. To push to a Sheet you own, set up a target in `deploy/` (see [deploy/README.md](deploy/README.md)) and run `npm run push:staging`. `npm run build` prints the SHA-256 of `dist/Code.js`, and each release lists it. To check a template, copy the whole `Code.js` out of the Apps Script editor into a file and run `shasum -a 256` on it.
+`dist/Code.js` is the whole app in one file, so a copied Sheet carries everything. To push to a Sheet you own, set up a target (see [DEPLOY.md](DEPLOY.md)) and run `npm run push:staging`. `npm run build` prints the SHA-256 of `dist/Code.js`, and each release lists it. To check a template, copy the whole `Code.js` out of the Apps Script editor into a file and run `shasum -a 256` on it.
 
 Layout:
 

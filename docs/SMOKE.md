@@ -5,7 +5,7 @@ Run this on a **staging** copy with a **test bot** before every release, and bef
 The `src/gas/` layer (Sheet store, Calendar, Gmail, Drive, polling) can't run in the unit tests. This checklist is the proof that it works. Allow about 20 minutes.
 
 ## Setup
-1. `npm run push:staging` (see [deploy/README.md](../deploy/README.md)). The command runs typecheck, tests and the build first.
+1. `npm run push:staging` (see [DEPLOY.md](../DEPLOY.md)). The command runs typecheck, tests and the build first.
 2. Open the staging Sheet. In **Family Hub › Setup…**, paste the test bot's token and a Gemini key, then press **Save and start**. All the ✓ lines should appear.
 3. In the Apps Script editor, go to **Triggers** and set failure notifications to **Notify me immediately**.
 4. Open the admin link on your phone and press **Start**. The welcome lists admin commands.

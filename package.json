@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
-    "push:staging": "npm run check && cd deploy/staging && npx -y @google/clasp@3.4.1 -u hub push --force",
-    "push:family": "npm run check && cd deploy/family && npx -y @google/clasp@3.4.1 -u hub push --force"
+    "push:staging": "npm run check && npx -y @google/clasp@3.4.1 -u hub -P .clasp.staging.json push --force",
+    "push:family": "npm run check && npx -y @google/clasp@3.4.1 -u hub -P .clasp.family.json push --force"
   },
   "dependencies": {
     "chrono-node": "2.10.3"
