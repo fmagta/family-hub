@@ -86,7 +86,7 @@ describe('events', () => {
     expect(a('soccer practice tomorrow at 5')).toEqual({ tool: 'add_event', title: 'Soccer practice', start: '2026-10-16T17:00:00-07:00' });
   });
   it('keeps who it is for in the title', () => {
-    expect(a('dentist for Sami on Tuesday at 3:30pm')).toMatchObject({ title: 'Dentist for Sami', start: '2026-10-20T15:30:00-07:00' });
+    expect(a('dentist for Riley on Tuesday at 3:30pm')).toMatchObject({ title: 'Dentist for Riley', start: '2026-10-20T15:30:00-07:00' });
   });
   it('date only is all day', () => {
     expect(a('school picture day Nov 2')).toEqual({ tool: 'add_event', title: 'School picture day', start: '2026-11-02', all_day: true });
@@ -113,7 +113,7 @@ describe('queries', () => {
 });
 
 describe('falls through to AI', () => {
-  it.each(['can you move the dentist to thursday', 'move the dentist to wednesday 4pm', 'reschedule soccer to sat 10am', 'cancel swim tomorrow', 'hello', 'Sara has a fever, cancel swim'])('%s', (t) => {
+  it.each(['can you move the dentist to thursday', 'move the dentist to wednesday 4pm', 'reschedule soccer to sat 10am', 'cancel swim tomorrow', 'hello', 'Jordan has a fever, cancel swim'])('%s', (t) => {
     expect(p(t).confidence).toBeLessThan(0.75);
   });
 });

@@ -3,8 +3,8 @@
 A family assistant you text on Telegram. It keeps your calendar, spending, todos and grocery list in a Google Sheet that you own, and it sends you both reminders and a morning summary.
 
 ```
-You:  dentist tue 3pm for Sami
-Bot:  📅 Dentist for Sami · Tue, Oct 20, 3:00 PM
+You:  dentist tue 3pm for Riley
+Bot:  📅 Dentist for Riley · Tue, Oct 20, 3:00 PM
       (via rules (stayed private))                       [↩️ Undo]
 
 You:  84.20 costco

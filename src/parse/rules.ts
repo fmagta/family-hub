@@ -154,7 +154,7 @@ export function parseRules(input: string, ctx: RulesContext): ParseResult {
   // Changes to existing things ("move the dentist to wed 4pm") must not become new events.
   if (/^(?:(?:can|could) (?:we|you) |please )?(?:move|reschedule|change|push|postpone|delay|cancel|bring forward|shift)\b/i.test(text)) return NONE;
 
-  // Todos: "todo ...", "remind me to ...", "remind Sara to ..."
+  // Todos: "todo ...", "remind me to ...", "remind Jordan to ..."
   const todo = /^(?:todo|to do|task|reminder)[:\s]+(.+)$/i.exec(text) ?? /^remind (\w+) to (.+)$/i.exec(text);
   if (todo) {
     const isRemind = todo.length === 3;
@@ -224,7 +224,7 @@ export function parseRules(input: string, ctx: RulesContext): ParseResult {
     }
   }
 
-  // Events: anything with a day and/or time left over, e.g. "dentist tue 3pm for Sami"
+  // Events: anything with a day and/or time left over, e.g. "dentist tue 3pm for Riley"
   if (when && (when.hasDay || when.hasTime)) {
     const title = capitalize(tidyTitle(stripPhrase(text, when.text)));
     if (title && title.length <= 120) {
