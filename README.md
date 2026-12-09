@@ -67,6 +67,39 @@ Keys live in the script's Script Properties, never in a cell.
 
 Free. A free Google account allows about 90 minutes of background script time a day. Checking every minute uses an estimated 15 to 25 of those. If Google ever warns you about the limit, set `check_every_min` to 5 and run Setup again. Gemini's free tier has daily request limits that a family won't reach because most messages never use it. If it does run out, the bot falls back to the rules, or to OpenRouter or Groq if you added those keys.
 
+## Design decisions
+
+**There is no server.** The whole app is one Apps Script bundle that runs inside each family's own Google account, attached to their own Sheet.
+
+That choice buys three things:
+
+- I never see anyone's data. There is no account to breach and no backup of someone's spending to leak. The privacy claim is a property of where the code runs, not a promise you have to take on trust.
+- It costs nothing to run, for them and for me, so the project doesn't need a business model to stay alive.
+- A bug reaches one family at a time. There is no shared blast radius.
+
+It also costs a lot:
+
+- **No webhooks.** Serving one would mean a public URL, so the bot polls Telegram once a minute instead. Replies take up to a minute, and polling spends 15 to 25 of the roughly 90 minutes of daily script time a free Google account gets.
+- **No central upgrade path.** A fix reaches a family only when they copy the new template or push the bundle themselves. Releases carry the SHA-256 of `dist/Code.js` so a copy can be checked against the source.
+- **Nothing learns across families.** Category guessing and the rules parser improve only in this repo, never from aggregate data, because there is no aggregate.
+- **Apps Script is the runtime.** No npm at run time, a six minute cap per execution, no real debugger, and one global namespace. That is why the build bundles everything into a single `Code.js`.
+
+**Rules first, model second.** `src/parse/rules.ts` handles the common message shapes offline. Only what it can't read goes to a model. This started as a cost decision, because free API tiers have daily caps, and ended up being the privacy design: most messages never leave Google at all. Every reply says which path handled it, so the trade is visible in the chat instead of buried in a doc.
+
+**The model gets eight tools, not a shell.** It can't delete in bulk, message anyone outside the family chat, fetch a URL, or read settings and keys, and every argument is validated in `src/llm/tools.ts` before anything is written. That bounds a successful prompt injection to adding a wrong record, which Undo reverses. Injection can be reduced, not prevented, so the tool surface is where the real control lives.
+
+**One seam for the part that can't be tested.** Everything Google-specific sits behind `src/platform.ts`. `src/gas/` is the Apps Script implementation and `tests/fakes.ts` is an in-memory one, so 143 tests run in Node in under a second with no network. The layer that genuinely can't be faked (triggers, Calendar, Gmail, Drive) is covered by the manual checklist in [docs/SMOKE.md](docs/SMOKE.md) rather than by tests that would only assert against mocks.
+
+### What I'd do differently at scale
+
+If this had to serve thousands of families instead of one Google account each:
+
+- Polling would become webhooks behind a real endpoint with a rotatable per-family secret. The quota math stops working long before the architecture does.
+- The Sheet is the database. That works while a family's history is a few thousand rows and the owner wants to open it and edit a cell by hand. Past that it would be per-tenant Postgres, with an export so the data still belongs to them.
+- Receipt photos would need an object store and a retention policy instead of a Drive folder.
+
+All three put a server back in the middle, and that server would see the data. The privacy story would then have to be rebuilt out of encryption, retention limits and audit logs rather than out of the fact that no shared system exists. That is the real cost of scaling this design, and it is the main reason I'd rather it stayed small.
+
 ## For developers
 
 ```sh
