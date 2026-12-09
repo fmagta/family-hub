@@ -18,8 +18,8 @@ describe('redact', () => {
   });
 
   it('replaces names with placeholders and restores them', () => {
-    const r = redact('Riley and jordan have soccer; Jordana too', ['Jordan', 'Riley']);
-    expect(r.text).toBe('P2 and P1 have soccer; Jordana too');
-    expect(restoreNames({ title: 'Soccer for P2', who: ['P1'], P3: 'P3' }, r.names)).toEqual({ title: 'Soccer for Riley', who: ['Jordan'], P3: 'P3' });
+    const r = redact('Sami and sara have soccer; Samira too', ['Sara', 'Sami']);
+    expect(r.text).toBe('P2 and P1 have soccer; Samira too');
+    expect(restoreNames({ title: 'Soccer for P2', who: ['P1'], P3: 'P3' }, r.names)).toEqual({ title: 'Soccer for Sami', who: ['Sara'], P3: 'P3' });
   });
 });
